@@ -75,7 +75,7 @@ python -m pytest -q tests
 | `sql/checks/30_mom_jumps.sql` | `mom_jumps` | Month-on-month tonnage moves of ≥3×, and series appearing from or dropping to zero (≥1 t). |
 | `sql/checks/40_snapshot_diff.sql` | `snapshot_diff` | Rows added, removed or revised compared with the last committed `data/clean/`. |
 | `sql/checks/50_backtest_2023_carbonate.sql` | `backtest_2023_carbonate` | The backtest below. |
-| `sql/checks/60_mirror_gap_annual.sql` | `mirror_gap_annual` | `mirror_gap` summed by partner, HS6 and calendar year, over months where both sides are released. Also an `RE_ALL` row per partner and year summing 284610, 284690, 280530 and 261220, so codes filed differently net out. |
+| `sql/checks/60_mirror_gap_annual.sql` | `mirror_gap_annual` | `mirror_gap` summed by partner, HS6 and calendar year, over months where both sides are released (tonnage only over months where both filed a weight). Also an `RE_ALL` row per partner and year summing 284610, 284690, 280530 and 261220, so codes filed differently net out. |
 | `sql/checks/70_malaysia_exports_annual.sql` | `malaysia_exports_annual` | Malaysia's exports by HS6, year and destination (all partners), with each partner's share of the tonnage. |
 | `sql/90_summary.sql` | `run_summary` | Counts and the verdict that `monitor.run` prints. |
 
@@ -87,7 +87,8 @@ window is Feb–May). The verdict is in the `window` row:
 
 - `PASS`: both sides are above zero within their windows.
 - `FAIL`: one side is zero across its whole window.
-- `NO_DATA`: some month in a window is not released or not covered.
+- `NO_DATA`: some month in a window is not released, not covered, or filed
+  without a weight.
 
 `months_matched` counts the months m where Malaysia(m) > 0 and
 China(m or m+1) > 0.
@@ -100,6 +101,12 @@ China(m or m+1) > 0.
   missing row means 0. In a month that isn't released the value is NULL.
   For GACC, a month counts as covered if any CSV contains it, so drop in
   complete exports.
+- **No weight is unknown, not zero.** Some reporters (Vietnam and the US
+  often) file a value with `netWgt` 0 or blank and no quantity in kg. Such
+  a row keeps `net_wgt_kg` NULL in `comtrade.parquet`, and the checks treat
+  its tonnage as unknown: `mirror_gap` gives it status `no_weight`,
+  `mom_jumps` doesn't flag it, and the backtest counts it as `NO_DATA`.
+  Compare those months by value instead.
 - **Carbonate is only visible in GACC.** Comtrade is HS6, and 284690 lumps
   carbonate in with every other rare earth compound. So Malaysia's side of
   the backtest is all of 284690. On China's side, carbonate lines are the

@@ -3,7 +3,9 @@
 --   mirror_source = 'comtrade': P's own Comtrade filing (HS6)
 --   mirror_source = 'gacc'    : China's GACC CSVs summed from HS8 to HS6
 -- my_kg / mirror_kg are 0 when the reporter has released that month but filed
--- no row, NULL when the month is not released. gap_kg = mirror_kg - my_kg.
+-- no row, NULL when the month is not released. They are also NULL when a row was
+-- filed with a value but no weight (my_no_weight / mirror_no_weight, status
+-- 'no_weight'): the tonnage is unknown, not zero. gap_kg = mirror_kg - my_kg.
 -- mirror_kg_next_month allows for shipping time.
 
 CREATE OR REPLACE TABLE mirror_gap AS
@@ -19,7 +21,9 @@ mirror AS (
     FROM comtrade
     WHERE flow = 'M' AND partner_code = 458
     UNION ALL
-    SELECT 'gacc', 156, hs6, period, sum(net_wgt_kg), sum(value_usd)
+    -- kg stays NULL (unknown) if any line that month has no mass quantity
+    SELECT 'gacc', 156, hs6, period,
+           CASE WHEN count(net_wgt_kg) = count(*) THEN sum(net_wgt_kg) END, sum(value_usd)
     FROM gacc_from_malaysia
     GROUP BY hs6, period
 ),
@@ -38,11 +42,14 @@ mirror_released AS (
 joined AS (
     SELECT
         s.mirror_source, s.partner_code, p.name AS partner, s.hs6, s.period,
-        CASE WHEN my.kg IS NOT NULL THEN my.kg
+        -- A row is present but carries no weight: tonnage unknown, not zero.
+        my.partner_code IS NOT NULL AND my.kg IS NULL                          AS my_no_weight,
+        mi.partner_code IS NOT NULL AND mi.kg IS NULL                          AS mirror_no_weight,
+        CASE WHEN my.partner_code IS NOT NULL THEN my.kg
              WHEN rp_my.period IS NOT NULL THEN 0 END                          AS my_kg,
-        CASE WHEN mi.kg IS NOT NULL THEN mi.kg
+        CASE WHEN mi.partner_code IS NOT NULL THEN mi.kg
              WHEN rel.period IS NOT NULL THEN 0 END                            AS mirror_kg,
-        CASE WHEN nx.kg IS NOT NULL THEN nx.kg
+        CASE WHEN nx.partner_code IS NOT NULL THEN nx.kg
              WHEN rel_nx.period IS NOT NULL THEN 0 END                         AS mirror_kg_next_month,
         my.value_usd AS my_value_usd,
         mi.value_usd AS mirror_value_usd
@@ -65,7 +72,9 @@ SELECT
     mirror_kg - my_kg                                         AS gap_kg,
     round((mirror_kg - my_kg) / nullif(my_kg, 0), 4)          AS gap_pct_of_my,
     round(mirror_kg / nullif(my_kg, 0), 4)                    AS mirror_to_my_ratio,
-    CASE WHEN my_kg IS NULL OR mirror_kg IS NULL THEN 'not_comparable'
+    CASE WHEN (my_kg IS NULL AND NOT my_no_weight)
+           OR (mirror_kg IS NULL AND NOT mirror_no_weight) THEN 'not_comparable'
+         WHEN my_no_weight OR mirror_no_weight THEN 'no_weight'
          WHEN my_kg = 0 AND mirror_kg = 0 THEN 'both_zero'
          WHEN my_kg = 0 THEN 'only_mirror'
          WHEN mirror_kg = 0 THEN 'only_malaysia'

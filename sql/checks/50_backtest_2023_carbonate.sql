@@ -7,7 +7,8 @@
 --   description contains 碳酸 / "carbonate".
 -- China side (fallback): Comtrade, reporter 156, imports from 458, HS 284690
 --   (HS6 proxy, used only when GACC does not cover Feb-May 2023).
--- NULL = month not released / not covered; 0 = released, nothing filed.
+-- NULL = month not released / not covered, or filed without a weight;
+-- 0 = released, nothing filed.
 --
 -- One row per month plus a final 'window' row with the verdict:
 --   PASS     Malaysia > 0 in some month of Feb-Apr AND China > 0 in some month of Feb-May
@@ -24,7 +25,7 @@ china_months AS (
 ),
 my_side AS (
     SELECT m.period,
-           CASE WHEN c.net_wgt_kg IS NOT NULL THEN c.net_wgt_kg
+           CASE WHEN c.reporter_code IS NOT NULL THEN c.net_wgt_kg
                 WHEN r.period IS NOT NULL THEN 0 END AS kg
     FROM months m
     LEFT JOIN comtrade c ON c.reporter_code = 458 AND c.flow = 'X' AND c.partner_code = 156
@@ -32,14 +33,16 @@ my_side AS (
     LEFT JOIN reporter_periods r ON r.reporter_code = 458 AND r.period = m.period
 ),
 gacc_carbonate AS (
-    SELECT period, sum(net_wgt_kg) AS kg
+    -- kg stays NULL (unknown) if any carbonate line that month has no mass quantity
+    SELECT period, CASE WHEN count(net_wgt_kg) = count(*) THEN sum(net_wgt_kg) END AS kg,
+           true AS present
     FROM gacc_from_malaysia
     WHERE hs8 LIKE '2846%' AND (description LIKE '%碳酸%' OR lower(description) LIKE '%carbonate%')
     GROUP BY period
 ),
 cn_gacc AS (
     SELECT m.period,
-           CASE WHEN g.kg IS NOT NULL THEN g.kg
+           CASE WHEN g.present THEN g.kg
                 WHEN gp.period IS NOT NULL THEN 0 END AS kg
     FROM china_months m
     LEFT JOIN gacc_carbonate g USING (period)
@@ -47,7 +50,7 @@ cn_gacc AS (
 ),
 cn_comtrade AS (
     SELECT m.period,
-           CASE WHEN c.net_wgt_kg IS NOT NULL THEN c.net_wgt_kg
+           CASE WHEN c.reporter_code IS NOT NULL THEN c.net_wgt_kg
                 WHEN r.period IS NOT NULL THEN 0 END AS kg
     FROM china_months m
     LEFT JOIN comtrade c ON c.reporter_code = 156 AND c.flow = 'M' AND c.partner_code = 458

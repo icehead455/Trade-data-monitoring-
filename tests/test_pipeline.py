@@ -46,6 +46,8 @@ def root(tmp_path):
     write_raw(tmp_path, "2026-10-01", "comtrade_r458_X_pall_2023.json", {"data": my})
     cn = [ct_row(156, "M", 458, "284690", p, kg, kg * 6)
           for p, kg in [("202303", 45000), ("202304", 58000), ("202305", 900)]]
+    # filed with a value but no weight (netWgt 0, quantity not in kg)
+    cn.append(ct_row(156, "M", 458, "284610", "202303", 0, 7000, qty=None, qtyUnitAbbr="N/A"))
     write_raw(tmp_path, "2026-10-01", "comtrade_r156_M_p458_2023.json", {"data": cn})
     write_raw(tmp_path, "2026-10-01", "availability_r458.json",
               {"data": [{"reporterCode": 458, "period": f"2023{m:02d}"} for m in range(1, 7)]})
@@ -99,12 +101,23 @@ def test_end_to_end(root):
     assert gap["03"] == 45000 - 60000
     assert gap["05"] == 900             # Malaysia released May, filed nothing -> 0
 
-    # annual mirror gap: comparable months only, per code and for the RE_ALL basket
-    for code in ("284690", "RE_ALL"):
-        assert q(root, "SELECT months_compared, months_both, months_only_malaysia, months_only_mirror, "
-                       "my_kg, mirror_kg, gap_kg FROM mirror_gap_annual WHERE mirror_source='comtrade' "
-                       f"AND partner_code=156 AND hs6='{code}' AND year=2023") == \
-            [(5, 2, 2, 1, 113000, 103900, -9100)]
+    # a value filed without a weight is unknown tonnage, not zero
+    assert q(root, "SELECT net_wgt_kg, kg_source, value_usd FROM comtrade "
+                   "WHERE reporter_code=156 AND hs6='284610'") == [(None, None, 7000)]
+    assert q(root, "SELECT my_kg, mirror_kg, mirror_no_weight, status FROM mirror_gap "
+                   "WHERE mirror_source='comtrade' AND hs6='284610'") == [(0, None, True, "no_weight")]
+    assert q(root, "SELECT count(*) FROM mom_jumps WHERE reporter='156' AND code='284610' "
+                   "AND flag IS NOT NULL") == [(0,)]
+
+    # annual mirror gap: kg over months where both sides filed weights, values over
+    # every month both sides released; per code and for the RE_ALL basket
+    annual = ("SELECT months_compared, months_no_weight, months_both, months_only_malaysia, "
+              "months_only_mirror, my_kg, mirror_kg, gap_kg, my_value_usd, mirror_value_usd "
+              "FROM mirror_gap_annual WHERE mirror_source='comtrade' AND partner_code=156 "
+              "AND year=2023 AND hs6=")
+    assert q(root, annual + "'284690'") == [(5, 0, 2, 2, 1, 113000, 103900, -9100, 565000, 623400)]
+    assert q(root, annual + "'RE_ALL'") == [(5, 1, 2, 2, 1, 113000, 103900, -9100, 565000, 630400)]
+    assert q(root, annual + "'284610'") == [(1, 1, 0, 0, 0, None, None, None, 0, 7000)]
 
     # Malaysia's exports by destination: World left out, shares within HS6 and year
     assert q(root, "SELECT partner_code, months_released, months_with_trade, kg, share_of_kg, rank_by_kg "

@@ -1,7 +1,8 @@
 -- Month-on-month jumps in tonnage for every series.
 -- Within a series, months the reporter has released but with no row count as 0;
 -- months not released are skipped (compared month is the previous released one,
--- and gap_months says how far back that was).
+-- and gap_months says how far back that was). A row filed without a weight keeps
+-- kg NULL (unknown), so neither it nor the month after it is flagged.
 -- Flags: 'up'/'down' when kg moves by >= jump_factor (both months >= min_kg),
 --        'appeared'/'vanished' when one side is 0 and the other >= min_kg.
 
@@ -9,10 +10,11 @@ CREATE OR REPLACE TABLE mom_jumps AS
 WITH params AS (SELECT 3.0 AS jump_factor, 1000.0 AS min_kg),
 obs AS (
     SELECT 'comtrade' AS source, reporter_code::VARCHAR AS reporter, reporter_code, flow,
-           partner_code::VARCHAR AS partner, hs6 AS code, period, net_wgt_kg AS kg
+           partner_code::VARCHAR AS partner, hs6 AS code, period, net_wgt_kg AS kg,
+           true AS present
     FROM comtrade
     UNION ALL
-    SELECT 'gacc', '156', NULL, flow, partner, hs8, period, net_wgt_kg
+    SELECT 'gacc', '156', NULL, flow, partner, hs8, period, net_wgt_kg, true
     FROM gacc
 ),
 keys AS (
@@ -36,7 +38,7 @@ grid AS (
 ),
 filled AS (
     SELECT g.source, g.reporter, g.flow, g.partner, g.code, g.period,
-           coalesce(o.kg, 0) AS kg, o.kg IS NULL AS no_row
+           CASE WHEN o.present THEN o.kg ELSE 0 END AS kg, o.present IS NULL AS no_row
     FROM grid g
     LEFT JOIN obs o USING (source, reporter, flow, partner, code, period)
 ),

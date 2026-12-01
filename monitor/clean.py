@@ -1,7 +1,8 @@
 """Turn raw files into the clean Parquet tables in data/clean/.
 
 comtrade.parquet  one row per reporter, flow, partner, hs6, month (totals only:
-                  partner2=World, customs=C00, mode of transport=all)
+                  partner2=World, customs=C00, mode of transport=all).
+                  net_wgt_kg is NULL when the row has a value but no weight.
 availability.parquet  one row per reporter and month Comtrade says it has released
 gacc.parquet      one row per flow, hs8, partner, month (summed over any trade
                   mode / province breakdown present in the export)
@@ -94,6 +95,10 @@ def clean_comtrade(root: Path) -> pd.DataFrame:
             kg, src = r.get("netWgt"), "netWgt"
             if (kg is None or kg == 0) and (r.get("qtyUnitAbbr") or "").lower() == "kg" and r.get("qty"):
                 kg, src = r["qty"], "qty"
+            if not kg and (r.get("primaryValue") or 0) > 0:
+                # Trade filed with a value but zero or no weight: the weight was not
+                # reported, so the tonnage is unknown (NULL), not zero.
+                kg = None
             if kg is None:
                 src = None
             rows.append({
