@@ -5,6 +5,7 @@ A file sql/checks/NN_<name>.sql must create table <name>; it is exported to
 reports/<name>.csv.
 """
 import csv
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -70,11 +71,19 @@ def build(root: Path) -> duckdb.DuckDBPyConnection:
     con.execute(f"SET file_search_path = '{root.as_posix()}'")
     reports = root / config.REPORTS_DIR
     reports.mkdir(exist_ok=True)
-    for path in sql_files(root):
-        con.execute(path.read_text())
-        table = check_table(path) or ("run_summary" if path.stem == "90_summary" else None)
-        if table:
-            n = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            con.execute(f"COPY {table} TO '{(reports / f'{table}.csv').as_posix()}' (HEADER)")
-            print(f"sql: {path.relative_to(root)} -> {table} ({n} rows)", file=sys.stderr)
+    # DuckDB resolves a relative path against the working directory before
+    # file_search_path, so the SQL runs from root: otherwise a data/clean/ under
+    # the caller's working directory would be read instead of root's.
+    cwd = os.getcwd()
+    os.chdir(root)
+    try:
+        for path in sql_files(root):
+            con.execute(path.read_text())
+            table = check_table(path) or ("run_summary" if path.stem == "90_summary" else None)
+            if table:
+                n = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                con.execute(f"COPY {table} TO '{(reports / f'{table}.csv').as_posix()}' (HEADER)")
+                print(f"sql: {path.relative_to(root)} -> {table} ({n} rows)", file=sys.stderr)
+    finally:
+        os.chdir(cwd)
     return con

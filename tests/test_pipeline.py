@@ -85,7 +85,7 @@ def test_end_to_end(root):
     for t in ["comtrade", "gacc", "availability"]:
         assert (root / "data/clean" / f"{t}.parquet").exists()
     for t in ["mirror_gap", "unit_value", "mom_jumps", "snapshot_diff", "backtest_2023_carbonate",
-              "mirror_gap_annual", "malaysia_exports_annual", "run_summary"]:
+              "mirror_gap_annual", "mirror_gap_total", "malaysia_exports_annual", "run_summary"]:
         assert (root / "reports" / f"{t}.csv").exists()
 
     # totals only, World kept as its own partner
@@ -118,6 +118,11 @@ def test_end_to_end(root):
     assert q(root, annual + "'284690'") == [(5, 0, 2, 2, 1, 113000, 103900, -9100, 565000, 623400)]
     assert q(root, annual + "'RE_ALL'") == [(5, 1, 2, 2, 1, 113000, 103900, -9100, 565000, 630400)]
     assert q(root, annual + "'284610'") == [(1, 1, 0, 0, 0, None, None, None, 0, 7000)]
+    # whole-period totals carry the window both sides have released
+    assert q(root, "SELECT first_month, last_month, months_compared, my_kg, mirror_kg, "
+                   "my_value_usd, mirror_value_usd FROM mirror_gap_total "
+                   "WHERE mirror_source='comtrade' AND partner_code=156 AND hs6='RE_ALL'") == \
+        [("2023-01", "2023-06", 5, 113000, 103900, 565000, 630400)]
 
     # Malaysia's exports by destination: World left out, shares within HS6 and year
     assert q(root, "SELECT partner_code, months_released, months_with_trade, kg, share_of_kg, rank_by_kg "

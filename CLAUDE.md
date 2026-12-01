@@ -76,6 +76,7 @@ python -m pytest -q tests
 | `sql/checks/40_snapshot_diff.sql` | `snapshot_diff` | Rows added, removed or revised compared with the last committed `data/clean/`. |
 | `sql/checks/50_backtest_2023_carbonate.sql` | `backtest_2023_carbonate` | The backtest below. |
 | `sql/checks/60_mirror_gap_annual.sql` | `mirror_gap_annual` | `mirror_gap` summed by partner, HS6 and calendar year, over months where both sides are released (tonnage only over months where both filed a weight). Also an `RE_ALL` row per partner and year summing 284610, 284690, 280530 and 261220, so codes filed differently net out. |
+| `sql/checks/65_mirror_gap_total.sql` | `mirror_gap_total` | `mirror_gap_annual` summed over all years per partner and HS6, with the window (`first_month`–`last_month`) in which both sides have released data. |
 | `sql/checks/70_malaysia_exports_annual.sql` | `malaysia_exports_annual` | Malaysia's exports by HS6, year and destination (all partners), with each partner's share of the tonnage. |
 | `sql/90_summary.sql` | `run_summary` | Counts and the verdict that `monitor.run` prints. |
 
