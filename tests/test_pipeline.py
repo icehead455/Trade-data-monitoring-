@@ -83,7 +83,7 @@ def test_end_to_end(root):
     for t in ["comtrade", "gacc", "availability"]:
         assert (root / "data/clean" / f"{t}.parquet").exists()
     for t in ["mirror_gap", "unit_value", "mom_jumps", "snapshot_diff", "backtest_2023_carbonate",
-              "run_summary"]:
+              "mirror_gap_annual", "malaysia_exports_annual", "run_summary"]:
         assert (root / "reports" / f"{t}.csv").exists()
 
     # totals only, World kept as its own partner
@@ -98,6 +98,18 @@ def test_end_to_end(root):
     assert gap["02"] == -50000          # China released Feb, filed nothing -> 0
     assert gap["03"] == 45000 - 60000
     assert gap["05"] == 900             # Malaysia released May, filed nothing -> 0
+
+    # annual mirror gap: comparable months only, per code and for the RE_ALL basket
+    for code in ("284690", "RE_ALL"):
+        assert q(root, "SELECT months_compared, months_both, months_only_malaysia, months_only_mirror, "
+                       "my_kg, mirror_kg, gap_kg FROM mirror_gap_annual WHERE mirror_source='comtrade' "
+                       f"AND partner_code=156 AND hs6='{code}' AND year=2023") == \
+            [(5, 2, 2, 1, 113000, 103900, -9100)]
+
+    # Malaysia's exports by destination: World left out, shares within HS6 and year
+    assert q(root, "SELECT partner_code, months_released, months_with_trade, kg, share_of_kg, rank_by_kg "
+                   "FROM malaysia_exports_annual WHERE hs6='284690' AND year=2023") == \
+        [(156, 6, 4, 113000, 1.0, 1)]
 
     flags = dict(q(root, "SELECT strftime(period,'%Y-%m'), flag FROM mom_jumps "
                          "WHERE source='comtrade' AND reporter='458' AND partner='156'"))

@@ -75,6 +75,8 @@ python -m pytest -q tests
 | `sql/checks/30_mom_jumps.sql` | `mom_jumps` | Month-on-month tonnage moves of ≥3×, and series appearing from or dropping to zero (≥1 t). |
 | `sql/checks/40_snapshot_diff.sql` | `snapshot_diff` | Rows added, removed or revised compared with the last committed `data/clean/`. |
 | `sql/checks/50_backtest_2023_carbonate.sql` | `backtest_2023_carbonate` | The backtest below. |
+| `sql/checks/60_mirror_gap_annual.sql` | `mirror_gap_annual` | `mirror_gap` summed by partner, HS6 and calendar year, over months where both sides are released. Also an `RE_ALL` row per partner and year summing 284610, 284690, 280530 and 261220, so codes filed differently net out. |
+| `sql/checks/70_malaysia_exports_annual.sql` | `malaysia_exports_annual` | Malaysia's exports by HS6, year and destination (all partners), with each partner's share of the tonnage. |
 | `sql/90_summary.sql` | `run_summary` | Counts and the verdict that `monitor.run` prints. |
 
 ### Backtest
